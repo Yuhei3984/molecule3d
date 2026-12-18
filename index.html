@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>分子3D</title>
+<meta name="description" content="分子の名前を入れると、その形を3Dでくるくる回して見られます。">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="分子3D">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" id="touchIcon" href="">
+<link rel="icon" id="favIcon" href="">
+<script src="https://cdn.jsdelivr.net/npm/3dmol@2.4.2/build/3Dmol-min.js"></script>
+<style>
+:root{--bg:#000;--panel:#15151b;--line:#33333f;--ink:#f2f4fa;--mute:#9aa3b8;--accent:#ffb454;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{padding:12px 14px 8px;position:relative;z-index:10}
+.search{position:relative}
+form{display:flex;gap:8px}
+input[type=search]{flex:1;min-width:0;font-size:16px;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+input[type=search]::placeholder{color:var(--mute)}
+button{font:inherit;color:var(--ink);cursor:pointer}
+.go{padding:0 18px;border-radius:12px;border:0;background:var(--accent);color:#2a1a00;font-weight:700}
+#sug{position:absolute;left:0;right:0;top:100%;margin:6px 0 0;padding:4px;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;max-height:45vh;overflow:auto;z-index:20}
+#sug li{padding:11px 12px;border-radius:8px;font-size:15px}
+#sug li:active{background:var(--line)}
+#sug li small{color:var(--mute);margin-left:6px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 14px 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:transparent;font-size:14px}
+.chip:active{background:var(--panel)}
+#stage{flex:1;position:relative;min-height:0;margin:6px 0}
+#viewer{position:absolute;inset:0;touch-action:none}
+#info{position:absolute;left:14px;right:96px;top:6px;pointer-events:none;z-index:2}
+#name{font-size:20px;font-weight:700;margin:0;overflow-wrap:anywhere}
+#meta{font-size:13px;color:var(--mute);margin:2px 0 0}
+#meta span{margin-right:14px}
+#hint{font-size:13px;color:var(--accent);margin:6px 0 0}
+#dlBtn{position:absolute;right:12px;top:8px;z-index:3;display:flex;align-items:center;gap:6px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:14px}
+#dlBtn svg{width:16px;height:16px}
+#hud{position:absolute;left:14px;bottom:8px;z-index:2;font-size:13px;color:var(--mute);pointer-events:none;font-variant-numeric:tabular-nums}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;color:var(--mute);pointer-events:none;line-height:1.7;z-index:1;white-space:pre-line}
+.tools{display:flex;gap:8px;flex-wrap:wrap;padding:6px 14px 14px}
+.tool{padding:9px 13px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:14px}
+.tool[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.tool:disabled{opacity:.4}
+.seg{display:flex;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.seg button{border:0;background:var(--panel);padding:9px 12px;font-size:14px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--accent);color:#2a1a00;font-weight:700}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+#sheet[hidden]{display:none}
+.card{width:100%;max-width:520px;background:var(--panel);border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.card h2{font-size:17px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--mute);font-weight:400;padding:4px}
+td{padding:10px 4px;border-top:1px solid var(--line);font-size:15px}
+td:not(:first-child),th:not(:first-child){text-align:center}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.btns{display:flex;gap:8px;margin-top:14px}
+.btns .go{flex:1;padding:12px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="search">
+    <form id="form">
+      <input id="q" type="search" placeholder="分子名（英語・日本語）例: caffeine" autocomplete="off" autocapitalize="none" enterkeyhint="search" aria-label="分子名を入力">
+      <button class="go" type="submit">表示</button>
+    </form>
+    <ul id="sug" hidden></ul>
+  </div>
+</header>
+<div class="chips" id="chips"></div>
+<div id="stage">
+  <div id="viewer"></div>
+  <div id="info"><p id="name"></p><p id="meta"><span id="fml"></span><span id="wt"></span></p><p id="hint"></p></div>
+  <button id="dlBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>保存</button>
+  <div id="hud"></div>
+  <div id="msg">分子を選ぶか、名前を入れてみてください。<br>1本指で回転、2本指で角度の調整とズームができます。</div>
+</div>
+<div class="tools">
+  <div class="seg" id="styleSeg" role="group" aria-label="表示スタイル">
+    <button data-s="ball" aria-pressed="true">球と棒</button>
+    <button data-s="stick" aria-pressed="false">棒</button>
+    <button data-s="sphere" aria-pressed="false">空間充填</button>
+    <button data-s="skeletal" aria-pressed="false">骨格</button>
+  </div>
+  <button class="tool" id="hBtn" aria-pressed="true">水素 あり</button>
+  <button class="tool" id="axBtn" aria-pressed="false">XYZ軸</button>
+  <button class="tool" id="spinBtn" aria-pressed="false">自動回転</button>
+  <button class="tool" id="nameBtn" type="button">名前：日本語</button>
+  <button class="tool" id="resetBtn" type="button">角度を0°に</button>
+</div>
+
+<div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="card">
+    <h2 id="sheetTitle">画像として保存</h2>
+    <table>
+      <thead><tr><th></th><th>画面に表示</th><th>画像に入れる</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="btns"><button class="go" id="saveBtn" type="button">画像を保存</button><button class="tool" id="closeBtn" type="button">閉じる</button></div>
+  </div>
+</div>
+
+<script>
+function $(id){return document.getElementById(id);}
+const PRESETS = [
+  ["カフェイン","caffeine","コーヒーや紅茶の目覚ましの正体。"],
+  ["バニリン","vanillin","バニラの香り。ベンゼン環が主役。"],
+  ["メントール","menthol","ミントのスーッとする成分。"],
+  ["アスピリン","aspirin","100年以上使われる解熱鎮痛薬。"],
+  ["エタノール","ethanol","お酒の成分。炭素2つの小さな分子。"],
+  ["ベンゼン","benzene","正六角形の環。有機化学の看板。"],
+  ["グルコース","glucose","ブドウ糖。体のエネルギー源。"],
+  ["カプサイシン","capsaicin","唐辛子の辛さ。長いしっぽが特徴。"],
+  ["リモネン","limonene","柑橘の皮の香り。"],
+  ["ドーパミン","dopamine","やる気や快感に関わる神経伝達物質。"],
+  ["ニコチン","nicotine","タバコに含まれる、窒素を含む環の分子。"],
+  ["ペニシリン","penicillin G","世界初の抗生物質。"],
+  ["酢酸","acetic acid","お酢の酸っぱさのもと。"],
+  ["アセトン","acetone","除光液のにおい。"],
+  ["ナフタレン","naphthalene","防虫剤。ベンゼン環が2つ。"],
+  ["イブプロフェン","ibuprofen","よく効く市販の鎮痛薬。"],
+  ["セロトニン","serotonin","気分や睡眠に関わる物質。"],
+  ["アドレナリン","epinephrine","興奮したときに出るホルモン。"],
+  ["クエン酸","citric acid","レモンの酸っぱさ。"],
+  ["ビタミンC","ascorbic acid","アスコルビン酸。柑橘や野菜に多い。"]
+];
+const ELCOL={N:'#7b9bff',O:'#ff5a5a',S:'#ffd23f',F:'#9be37a',Cl:'#4be34b',Br:'#d0703a',P:'#ff9a3c'};
+const AW={H:1.008,Li:6.94,B:10.81,C:12.011,N:14.007,O:15.999,F:18.998,Na:22.99,Mg:24.305,Al:26.982,Si:28.085,P:30.974,S:32.06,Cl:35.45,K:39.098,Ca:40.078,Fe:55.845,Cu:63.546,Zn:65.38,Se:78.971,Br:79.904,I:126.904};
+const ITEMS=[['name','分子名'],['formula','分子式'],['weight','式量'],['hint','ひとこと解説'],['axes','XYZ軸と格子']];
+const vis={name:true,formula:true,weight:true,hint:true,axes:false};
+const imgOpt={name:true,formula:true,weight:true,hint:true,axes:false};
+
+(function(){
+  const c=document.createElement('canvas'); c.width=c.height=180;
+  const g=c.getContext('2d'); g.fillStyle='#000'; g.fillRect(0,0,180,180);
+  const at=[[90,52,15,'#ffb454'],[52,112,15,'#8fb4ff'],[128,112,15,'#ff7a7a'],[90,100,10,'#eef2fb']];
+  g.strokeStyle='#9db0d6'; g.lineWidth=7; g.lineCap='round';
+  [[0,1],[0,2],[1,2],[0,3]].forEach(([a,b])=>{g.beginPath();g.moveTo(at[a][0],at[a][1]);g.lineTo(at[b][0],at[b][1]);g.stroke();});
+  at.forEach(([x,y,r,col])=>{g.fillStyle=col;g.beginPath();g.arc(x,y,r+6,0,7);g.fill();});
+  const url=c.toDataURL('image/png'); $('touchIcon').href=url; $('favIcon').href=url;
+})();
+
+const viewer=$3Dmol.createViewer($('viewer'),{backgroundColor:'#000000',antialias:true});
+let styleKey='ball',showH=true,spin=false,hasModel=false,nameMode='jp',spinTimer=null,loadSeq=0;
+let cur=null,atoms=[],axShapes=[],axLabels=[],skLabels=[];
+const ang={x:0,y:0,z:0};
+
+function showMsg(t){$('msg').style.display='flex';$('msg').textContent=t;}
+function hideMsg(){$('msg').style.display='none';}
+
+/* ---------- SDF・計算 ---------- */
+function parseSdf(t){
+  const L=t.split('\n'),na=+L[3].substr(0,3),nb=+L[3].substr(3,3),el=[],h=[];
+  for(let i=0;i<na;i++){el.push(L[4+i].substr(31,3).trim());h.push(0);}
+  for(let i=0;i<nb;i++){const l=L[4+na+i],a=+l.substr(0,3)-1,b=+l.substr(3,3)-1;if(el[a]==='H')h[b]++;if(el[b]==='H')h[a]++;}
+  return {el,h};
+}
+function formulaOf(el){
+  const n={};el.forEach(e=>n[e]=(n[e]||0)+1);
+  const o=Object.keys(n).sort((a,b)=>a==='C'?-1:b==='C'?1:a==='H'?-1:b==='H'?1:a<b?-1:1);
+  return o.map(e=>e+(n[e]>1?n[e]:'')).join('');
+}
+function weightOf(el){return el.reduce((s,e)=>s+(AW[e]||0),0);}
+function sub(s){return s.replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[d]);}
+const BASE='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/';
+async function get(url){const r=await fetch(url);if(!r.ok)throw new Error(r.status===404?'notfound':'HTTP '+r.status);return r.text();}
+async function fetchSdf(name){
+  const b=BASE+encodeURIComponent(name);
+  try{return {sdf:await get(b+'/SDF?record_type=3d'),is3d:true};}catch(e){if(e.message!=='notfound')throw e;}
+  return {sdf:await get(b+'/SDF'),is3d:false};
+}
+
+/* ---------- 角度（クォータニオン⇔オイラー角） ---------- */
+function qmul(a,b){return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];}
+function qax(ax,deg){const h=deg*Math.PI/360,s=Math.sin(h);return [ax==='x'?s:0,ax==='y'?s:0,ax==='z'?s:0,Math.cos(h)];}
+function eulerToQ(x,y,z){return qmul(qax('z',z),qmul(qax('x',x),qax('y',y)));}
+function qToEuler(q){
+  const [x,y,z,w]=q,R01=2*(x*y-z*w),R11=1-2*(x*x+z*z),R20=2*(x*z-y*w),R21=2*(y*z+x*w),R22=1-2*(x*x+y*y),d=180/Math.PI;
+  return {x:Math.asin(Math.max(-1,Math.min(1,R21)))*d,y:Math.atan2(-R20,R22)*d,z:Math.atan2(-R01,R11)*d};
+}
+const norm=a=>((a%360)+360)%360;
+function snap(a){const n=Math.round(a/30)*30;return Math.abs(a-n)<5?n:a;}
+function updateHud(){
+  $('hud').textContent=hasModel?`X ${Math.round(norm(ang.x))}°　Y ${Math.round(norm(ang.y))}°　Z ${Math.round(norm(ang.z))}°`:'';
+}
+function applyOri(){
+  const v=viewer.getView(),q=eulerToQ(ang.x,ang.y,ang.z);
+  v[4]=q[0];v[5]=q[1];v[6]=q[2];v[7]=q[3];viewer.setView(v);updateHud();
+}
+function syncFromView(){
+  if(!hasModel)return;
+  const v=viewer.getView();Object.assign(ang,qToEuler([v[4],v[5],v[6],v[7]]));updateHud();
+}
+function setSpin(on){
+  spin=on;$('spinBtn').setAttribute('aria-pressed',spin);
+  clearInterval(spinTimer);spinTimer=null;
+  if(hasModel)viewer.spin(spin?'y':false);
+  if(spin)spinTimer=setInterval(syncFromView,200);else syncFromView();
+}
+
+/* ---------- 描画 ---------- */
+function applyStyle(){
+  skLabels.forEach(l=>viewer.removeLabel(l));skLabels=[];
+  if(styleKey==='skeletal'){
+    viewer.setStyle({},{stick:{radius:0.09,colorscheme:'Jmol'}});
+    viewer.setStyle({elem:'H'},{});
+    atoms.forEach(a=>{
+      if(a.elem==='C'||a.elem==='H')return;
+      const n=cur.h[a.index]||0,txt=a.elem+(n>0?'H'+(n>1?n:''):'');
+      skLabels.push(viewer.addLabel(txt,{position:{x:a.x,y:a.y,z:a.z},fontSize:18,fontColor:ELCOL[a.elem]||'#dddddd',
+        backgroundColor:'#000000',backgroundOpacity:0.45,showBackground:true,borderThickness:0,inFront:true,alignment:'center'}));
+    });
+    return;
+  }
+  const st=styleKey==='stick'?{stick:{radius:0.16}}:styleKey==='sphere'?{sphere:{scale:1.0}}:{stick:{radius:0.14,colorscheme:'Jmol'},sphere:{scale:0.2}};
+  viewer.setStyle({},st);
+  if(!showH)viewer.setStyle({elem:'H'},{});
+}
+function drawAxes(on){
+  axShapes.forEach(s=>viewer.removeShape(s));axLabels.forEach(l=>viewer.removeLabel(l));axShapes=[];axLabels=[];
+  if(!on||!atoms.length)return;
+  let cx=0,cy=0,cz=0;atoms.forEach(a=>{cx+=a.x;cy+=a.y;cz+=a.z;});cx/=atoms.length;cy/=atoms.length;cz/=atoms.length;
+  let r=0;atoms.forEach(a=>{r=Math.max(r,Math.hypot(a.x-cx,a.y-cy,a.z-cz));});
+  const L=Math.ceil(r+1.8),gc='#5a5a5a';
+  const ln=(a,b,c,d,e,f)=>axShapes.push(viewer.addLine({start:{x:a,y:b,z:c},end:{x:d,y:e,z:f},color:gc}));
+  for(let i=-L;i<=L;i++){
+    ln(cx-L,cy+i,cz,cx+L,cy+i,cz);ln(cx+i,cy-L,cz,cx+i,cy+L,cz);
+    ln(cx-L,cy,cz+i,cx+L,cy,cz+i);ln(cx+i,cy,cz-L,cx+i,cy,cz+L);
+    ln(cx,cy-L,cz+i,cx,cy+L,cz+i);ln(cx,cy+i,cz-L,cx,cy+i,cz+L);
+  }
+  [['X',[1,0,0],'#ff5a5a'],['Y',[0,1,0],'#5aff7a'],['Z',[0,0,1],'#6aa0ff']].forEach(([n,d,col])=>{
+    const e={x:cx+d[0]*L,y:cy+d[1]*L,z:cz+d[2]*L};
+    axShapes.push(viewer.addArrow({start:{x:cx,y:cy,z:cz},end:e,radius:0.13,color:col,radiusRatio:2.2,mid:0.88}));
+    axLabels.push(viewer.addLabel(n,{position:{x:e.x+d[0]*0.7,y:e.y+d[1]*0.7,z:e.z+d[2]*0.7},fontSize:18,fontColor:col,backgroundOpacity:0,inFront:true}));
+  });
+}
+function fit(){viewer.zoomTo();viewer.zoom(vis.axes?0.62:0.9);}
+async function render3d(){
+  let sdf=cur.sdf3d;
+  if(styleKey==='skeletal'){
+    if(!cur.sdf2d)cur.sdf2d=await get(BASE+encodeURIComponent(cur.name)+'/SDF');
+    sdf=cur.sdf2d;
+  }
+  viewer.clear();axShapes=[];axLabels=[];skLabels=[];
+  const m=viewer.addModel(sdf,'sdf');atoms=m.selectedAtoms({});
+  try{viewer.setView([0,0,0,0,0,0,0,1]);}catch(_){}
+  ang.x=ang.y=ang.z=0;
+  applyStyle();drawAxes(vis.axes);fit();viewer.render();viewer.spin(spin?'y':false);updateHud();
+}
+function clearModel(){
+  viewer.clear();viewer.render();cur=null;atoms=[];axShapes=[];axLabels=[];skLabels=[];hasModel=false;renderInfo();updateHud();
+}
+
+/* ---------- 表示テキスト ---------- */
+function nameText(){
+  if(!cur)return '';
+  if(nameMode==='iupac')return cur.iupac||cur.name;
+  return cur.jp||(cur.name+'（日本語名は未収録）');
+}
+function weightText(){return cur&&cur.weight?`式量 ${cur.weight.toFixed(2)} g/mol`:'';}
+function renderInfo(){
+  $('name').textContent=cur&&vis.name?nameText():'';
+  $('fml').textContent=cur&&vis.formula?cur.formula:'';
+  $('wt').textContent=cur&&vis.weight?weightText():'';
+  $('hint').textContent=cur&&vis.hint?(cur.hint||''):'';
+}
+
+async function load(name,jp,hint){
+  name=name.trim();if(!name)return;hideSug();
+  const my=++loadSeq;
+  showMsg('読み込み中…');
+  try{
+    const b=BASE+encodeURIComponent(name);
+    const [s,p]=await Promise.allSettled([fetchSdf(name),get(b+'/property/MolecularFormula,MolecularWeight,IUPACName/JSON')]);
+    if(my!==loadSeq)return;
+    if(s.status==='rejected')throw s.reason;
+    const {sdf,is3d}=s.value,ps=parseSdf(sdf);
+    let prop={};try{prop=JSON.parse(p.value).PropertyTable.Properties[0];}catch(_){}
+    cur={name,jp,hint,sdf3d:sdf,sdf2d:is3d?null:sdf,h:ps.h,
+      formula:sub(prop.MolecularFormula||formulaOf(ps.el)),
+      weight:parseFloat(prop.MolecularWeight)||weightOf(ps.el),
+      iupac:prop.IUPACName||''};
+    await render3d();
+    if(my!==loadSeq)return;
+    hasModel=true;renderInfo();hideMsg();updateHud();
+  }catch(e){
+    if(my!==loadSeq)return;
+    clearModel();
+    showMsg(e.message==='notfound'?`「${name}」は見つかりませんでした。候補から選ぶか、英語名で試してください。`:`読み込みに失敗しました。\n詳細: ${e.name}: ${e.message}`);
+  }
+}
+
+/* ---------- 入力候補 ---------- */
+const q=$('q'),sug=$('sug');let sugTimer=null,sugSeq=0;
+function hideSug(){clearTimeout(sugTimer);sugSeq++;sug.hidden=true;sug.innerHTML='';}
+function renderSug(items){
+  sug.innerHTML='';if(!items.length){sug.hidden=true;return;}
+  items.forEach(it=>{
+    const li=document.createElement('li');li.textContent=it.name;
+    if(it.sub){const s=document.createElement('small');s.textContent=it.sub;li.appendChild(s);}
+    li.addEventListener('pointerdown',e=>{e.preventDefault();q.value=it.name;load(it.name,it.jp,it.hint);q.blur();});
+    sug.appendChild(li);
+  });
+  sug.hidden=false;
+}
+function suggest(){
+  const v=q.value.trim().toLowerCase();if(!v){hideSug();return;}
+  clearTimeout(sugTimer);const seq=++sugSeq;
+  const local=PRESETS.filter(p=>p[0].includes(v)||p[1].toLowerCase().includes(v)).slice(0,8).map(p=>({name:p[1],sub:p[0],jp:p[0],hint:p[2]}));
+  renderSug(local);
+  if(v.length<2||!/^[\x20-\x7e]+$/.test(v))return;
+  sugTimer=setTimeout(async()=>{
+    try{
+      const r=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/autocomplete/compound/'+encodeURIComponent(v)+'/json?limit=8');
+      if(!r.ok||seq!==sugSeq)return;
+      const j=await r.json();if(seq!==sugSeq)return;
+      const terms=(j.dictionary_terms&&j.dictionary_terms.compound)||[],have=new Set(local.map(x=>x.name.toLowerCase()));
+      renderSug(local.concat(terms.filter(t=>!have.has(t.toLowerCase())).map(t=>({name:t}))));
+    }catch(_){}
+  },250);
+}
+q.addEventListener('input',suggest);
+q.addEventListener('focus',()=>{if(q.value.trim())suggest();});
+q.addEventListener('blur',()=>setTimeout(hideSug,200));
+$('form').addEventListener('submit',e=>{
+  e.preventDefault();const v=q.value.trim();
+  const p=PRESETS.find(x=>x[0]===v||x[1].toLowerCase()===v.toLowerCase());
+  p?load(p[1],p[0],p[2]):load(v);q.blur();
+});
+const chips=$('chips');
+PRESETS.forEach(([jp,en,hint])=>{
+  const b=document.createElement('button');b.className='chip';b.type='button';b.textContent=jp;
+  b.onclick=()=>{q.value=en;load(en,jp,hint);};chips.appendChild(b);
+});
+
+/* ---------- 2本指ジェスチャ ---------- */
+const vEl=$('viewer');let g=null,blockMove=false;
+function tp(e){
+  const a=e.touches[0],b=e.touches[1];
+  return {cx:(a.clientX+b.clientX)/2,cy:(a.clientY+b.clientY)/2,d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),t:Math.atan2(b.clientY-a.clientY,b.clientX-a.clientX)*180/Math.PI};
+}
+const dn=a=>{while(a>180)a-=360;while(a<-180)a+=360;return a;};
+vEl.addEventListener('touchstart',e=>{
+  if(e.touches.length===2&&hasModel){
+    e.stopPropagation();e.preventDefault();blockMove=true;
+    if(spin)setSpin(false);
+    syncFromView();
+    const p=tp(e);g={s:p,p:p,mode:null,raw:{x:ang.x,y:ang.y,z:ang.z}};
+  }else if(blockMove){e.stopPropagation();}
+},{capture:true,passive:false});
+vEl.addEventListener('touchmove',e=>{
+  if(!blockMove)return;
+  e.stopPropagation();e.preventDefault();
+  if(!g||e.touches.length!==2)return;
+  const p=tp(e);
+  if(!g.mode){
+    const sc={y:Math.abs(p.cx-g.s.cx)/14,x:Math.abs(p.cy-g.s.cy)/14,z:Math.abs(dn(p.t-g.s.t))/7,zoom:Math.abs(p.d-g.s.d)/16};
+    const k=Object.keys(sc).sort((a,b)=>sc[b]-sc[a])[0];
+    if(sc[k]<1)return;
+    g.mode=k;g.p=p;return;
+  }
+  if(g.mode==='zoom'){if(g.p.d>0)viewer.zoom(p.d/g.p.d);viewer.render();}
+  else{
+    if(g.mode==='x')g.raw.x+=(p.cy-g.p.cy)*0.5;
+    if(g.mode==='y')g.raw.y+=(p.cx-g.p.cx)*0.5;
+    if(g.mode==='z')g.raw.z-=dn(p.t-g.p.t);
+    const before=ang[g.mode];ang[g.mode]=snap(g.raw[g.mode]);
+    if(ang[g.mode]!==before&&ang[g.mode]%30===0&&navigator.vibrate)navigator.vibrate(8);
+    applyOri();
+  }
+  g.p=p;
+},{capture:true,passive:false});
+function endTouch(e){
+  if(e.touches.length<2)g=null;
+  if(e.touches.length===0){
+    if(blockMove){blockMove=false;e.stopPropagation();}
+    else setTimeout(syncFromView,0);
+  }else if(blockMove)e.stopPropagation();
+}
+vEl.addEventListener('touchend',endTouch,{capture:true});
+vEl.addEventListener('touchcancel',endTouch,{capture:true});
+vEl.addEventListener('mouseup',()=>setTimeout(syncFromView,0));
+
+/* ---------- ボタン ---------- */
+document.querySelectorAll('#styleSeg button').forEach(b=>{
+  b.onclick=async()=>{
+    const was=styleKey;styleKey=b.dataset.s;
+    document.querySelectorAll('#styleSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    $('hBtn').disabled=styleKey==='skeletal';
+    if(!hasModel)return;
+    try{if(was==='skeletal'||styleKey==='skeletal')await render3d();else{applyStyle();viewer.render();}}
+    catch(e){showMsg(`切り替えに失敗しました。\n詳細: ${e.name}: ${e.message}`);}
+  };
+});
+$('hBtn').onclick=()=>{showH=!showH;$('hBtn').setAttribute('aria-pressed',showH);$('hBtn').textContent='水素 '+(showH?'あり':'なし');if(hasModel){applyStyle();viewer.render();}};
+function setAxes(on){
+  vis.axes=on;$('axBtn').setAttribute('aria-pressed',on);
+  const cb=document.querySelector('input[data-k="axes"][data-t="vis"]');if(cb)cb.checked=on;
+  if(hasModel){drawAxes(on);fit();viewer.render();}
+}
+$('axBtn').onclick=()=>setAxes(!vis.axes);
+$('spinBtn').onclick=()=>setSpin(!spin);
+$('nameBtn').onclick=()=>{nameMode=nameMode==='jp'?'iupac':'jp';$('nameBtn').textContent='名前：'+(nameMode==='jp'?'日本語':'IUPAC');renderInfo();};
+$('resetBtn').onclick=()=>{if(!hasModel)return;if(spin)setSpin(false);ang.x=ang.y=ang.z=0;applyOri();};
+window.addEventListener('resize',()=>{viewer.resize();viewer.render();});
+
+/* ---------- 画像保存 ---------- */
+const rows=$('rows');
+ITEMS.forEach(([k,label])=>{
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>${label}</td><td><input type="checkbox" data-t="vis" data-k="${k}" aria-label="${label}を画面に表示"></td><td><input type="checkbox" data-t="img" data-k="${k}" aria-label="${label}を画像に入れる"></td>`;
+  rows.appendChild(tr);
+});
+function syncChecks(){document.querySelectorAll('#rows input').forEach(c=>{c.checked=(c.dataset.t==='vis'?vis:imgOpt)[c.dataset.k];});}
+rows.addEventListener('change',e=>{
+  const c=e.target,k=c.dataset.k;
+  if(c.dataset.t==='img'){imgOpt[k]=c.checked;return;}
+  if(k==='axes'){setAxes(c.checked);return;}
+  vis[k]=c.checked;renderInfo();
+});
+$('dlBtn').onclick=()=>{syncChecks();$('sheet').hidden=false;};
+$('closeBtn').onclick=()=>{$('sheet').hidden=true;};
+$('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))$('sheet').hidden=true;});
+function wrapText(c,t,x,y,maxW,lh){
+  let line='';
+  for(const ch of t){if(c.measureText(line+ch).width>maxW&&line){c.fillText(line,x,y);y+=lh;line=ch;}else line+=ch;}
+  c.fillText(line,x,y);return y+lh;
+}
+$('saveBtn').onclick=async()=>{
+  if(!hasModel){$('sheet').hidden=true;return;}
+  try{
+    const flip=imgOpt.axes!==vis.axes;
+    if(flip){drawAxes(imgOpt.axes);viewer.render();}
+    const uri=viewer.pngURI();
+    if(flip){drawAxes(vis.axes);viewer.render();}
+    const im=new Image();await new Promise((ok,ng)=>{im.onload=ok;im.onerror=ng;im.src=uri;});
+    const cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;
+    const c=cv.getContext('2d');c.drawImage(im,0,0);
+    const W=cv.width,pad=W*0.05;let y=pad;c.textBaseline='top';
+    const L=[];
+    if(imgOpt.name)L.push([nameText(),W*0.06,'700','#f2f4fa']);
+    if(imgOpt.formula)L.push([cur.formula,W*0.045,'400','#9aa3b8']);
+    if(imgOpt.weight)L.push([weightText(),W*0.04,'400','#9aa3b8']);
+    if(imgOpt.hint&&cur.hint)L.push([cur.hint,W*0.038,'400','#ffb454']);
+    L.forEach(([t,sz,wt,col])=>{
+      c.font=`${wt} ${sz}px -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif`;c.fillStyle=col;
+      y=wrapText(c,t,pad,y,W-pad*2,sz*1.35)+sz*0.25;
+    });
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+    const fname=(cur.name||'molecule').replace(/[^\w\-]+/g,'_')+'.png';
+    $('sheet').hidden=true;
+    const file=new File([blob],fname,{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file]});return;}catch(e){if(e.name==='AbortError')return;}
+    }
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  }catch(e){
+    $('sheet').hidden=true;
+    showMsg(`画像の保存に失敗しました。\n詳細: ${e.name}: ${e.message}`);
+  }
+};
+</script>
+</body>
+</html>
